@@ -158,7 +158,10 @@ collapse them from the gutter button, confirm the workspace stays expanded
 and the list returns to its initial page, then load more again. The fixture
 checks `elementFromPoint` over the left edge of both pagination controls and
 the rail itself, and confirms the arrow stays at the visible top while the
-outer sidebar scrolls; open `?grouped=true` to also check the engine-group chevron.
+outer sidebar scrolls. Both modes check that a long session title truncates
+within its row. Open `?grouped=true` to also check a named workspace group
+and the engine-group chevron. Hover the workspace header and click ＋ or ×.
+The readout should show `new synthetic` or `remove synthetic` respectively.
 No saved conversation or engine process is used.
 
 Open `/tests/browser/file-tree-features.html?reset=1` for the real file tree
