@@ -7,6 +7,8 @@ use std::collections::HashSet;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
+mod codex_import;
+
 pub struct ParsedSession {
     pub messages: Vec<Message>,
 }
@@ -145,6 +147,8 @@ type LineExtractor<'a> = Box<dyn Fn(&Value) -> LineRows + 'a>;
 fn extractor_for(engine: &str, images: ImageMode) -> LineExtractor<'static> {
     if engine == "dsh" {
         Box::new(extract_dsh_line)
+    } else if engine == "codex" {
+        codex_import::extractor(images)
     } else if engine == "codebuddy" {
         Box::new(move |value| extract_codebuddy_line(value, images))
     } else if engine == "claude" {
@@ -322,6 +326,25 @@ pub(crate) fn user_row_lines(
     reader: impl BufRead,
     accepted_internal_frames: &HashSet<String>,
 ) -> Vec<usize> {
+    fork_lines(engine, reader, accepted_internal_frames, false)
+}
+
+/// Imported background notifications can start a separate Codex turn
+/// continuing the previous prompt. Search for its end after the last such
+/// notification, without adding another user ordinal.
+pub(crate) fn codex_fork_lines(
+    reader: impl BufRead,
+    accepted_internal_frames: &HashSet<String>,
+) -> Vec<usize> {
+    fork_lines("codex", reader, accepted_internal_frames, true)
+}
+
+fn fork_lines(
+    engine: &str,
+    reader: impl BufRead,
+    accepted_internal_frames: &HashSet<String>,
+    include_followups: bool,
+) -> Vec<usize> {
     let mut lines = Vec::new();
     walk_lines(
         reader,
@@ -333,6 +356,10 @@ pub(crate) fn user_row_lines(
             // 两个集合必须由构造保证相同，不能靠"实际数据里不会出现空文本行"。
             if row.role == "user" && row.has_content() {
                 lines.push(line);
+            } else if include_followups && codex_import::is_notification(&row) {
+                if let Some(start) = lines.last_mut() {
+                    *start = line;
+                }
             }
         },
     );
@@ -913,7 +940,6 @@ fn extract_line_messages(engine: &str, value: &Value, images: ImageMode) -> Line
         "codebuddy" => extract_codebuddy_line(value, images),
         "kimi" => extract_kimi_line(value),
         "grok" => extract_grok_line(value),
-        "codex" => extract_codex_line(value, images),
         "pi" | "omp" => extract_pi_family_line(engine, value, images),
         "qoder" | "qoder-cn" => extract_qoder_line(value, images),
         "minimax" => extract_minimax_line(value),
@@ -1064,7 +1090,7 @@ fn minimax_usage(usage: Option<&Value>) -> Option<Value> {
     }))
 }
 
-// ==================== OpenCode ====================
+// ==================== Codex ====================
 
 /// Codex rollout lines: {timestamp, type, payload}. Messages are
 /// response_item payloads of type "message".

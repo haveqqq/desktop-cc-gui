@@ -25,7 +25,8 @@ pub(super) static SCAN_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(()
 /// older "any JSON-valid frame" guess are stale.
 /// v12：原生标题状态独立存储；迁移时保留已有 GUI 自定义名。
 /// v13：纯图片消息也能使会话可见，升级自 v12 时只需复核原先计数为零的记录。
-pub(super) const TITLE_VERSION: &str = "13";
+/// v14：Codex 导入轮次中的工具和通知不再参与标题、预览和正文搜索。
+pub(super) const TITLE_VERSION: &str = "14";
 
 // ==================== Scan ====================
 
@@ -210,6 +211,30 @@ fn stat_all(
 struct Tier1 {
     signature: String,
     title_version: Option<String>,
+    codex_imports: HashSet<String>,
+}
+
+/// Use the old trigram index to avoid reopening every Codex rollout. With
+/// no index, a single row can only affect the title or preview; a longer
+/// transcript may also have tool pairs that change the message count.
+fn possible_codex_imports(conn: &rusqlite::Connection) -> rusqlite::Result<HashSet<String>> {
+    let mut stmt = conn.prepare(
+        r#"SELECT s.session_id FROM sessions s
+           LEFT JOIN fts_state f ON f.engine=s.engine AND f.session_id=s.session_id
+           WHERE s.engine='codex' AND (
+               s.session_id IN (
+                   SELECT m.session_id FROM messages_fts
+                   CROSS JOIN session_messages m ON m.id=messages_fts.rowid
+                   WHERE messages_fts MATCH '"[external_agent_tool_" OR "<task-notification>"'
+                     AND m.engine='codex'
+               )
+               OR s.title LIKE '<task-notification>%'
+               OR instr(s.preview, '[external_agent_tool_') = 1
+               OR (s.message_count > 1 AND (f.version IS NULL OR f.version LIKE 'failed:%'))
+           )"#,
+    )?;
+    let rows = stmt.query_map([], |row| row.get(0))?;
+    rows.collect()
 }
 
 fn tier1_gate(db: &crate::db::Db, signature: String) -> Result<Option<Tier1>, String> {
@@ -237,9 +262,15 @@ fn tier1_gate(db: &crate::db::Db, signature: String) -> Result<Option<Tier1>, St
     {
         return Ok(None);
     }
+    let codex_imports = if title_version.as_deref() == Some(TITLE_VERSION) || row_count == 0 {
+        HashSet::new()
+    } else {
+        possible_codex_imports(&conn).map_err(|e| e.to_string())?
+    };
     Ok(Some(Tier1 {
         signature,
         title_version,
+        codex_imports,
     }))
 }
 
@@ -260,7 +291,7 @@ struct IndexedFile {
 /// Mark only paths affected by a summary migration. Parsing remains lock-free.
 fn prefetch_stat_keys(
     db: &crate::db::Db,
-    title_version: Option<&str>,
+    tier1: &Tier1,
 ) -> Result<(std::collections::HashMap<String, IndexedFile>, HashSet<String>), String> {
     let conn = db.0.lock();
     let mut stmt = conn
@@ -293,9 +324,11 @@ fn prefetch_stat_keys(
         match row {
             Ok((path, indexed, count)) => {
                 // Earlier title migrations require rebuilding every summary.
-                // Only v12 → v13 can identify affected rows by their old count.
-                let needs_refresh = match (title_version, TITLE_VERSION) {
-                    (Some("12"), "13") => count == 0,
+                let needs_refresh = match (tier1.title_version.as_deref(), TITLE_VERSION) {
+                    (Some(previous @ ("12" | "13")), "14") => {
+                        (previous == "12" && count == 0)
+                            || (indexed.engine == "codex" && tier1.codex_imports.contains(&indexed.session_id))
+                    }
                     (previous, current) => previous != Some(current),
                 };
                 if needs_refresh {
@@ -819,6 +852,15 @@ fn upsert_rows(
             ],
         )
         .map_err(|e| e.to_string())?;
+        if row.engine == "codex" && tier1.codex_imports.contains(&row.session_id) {
+            // The source stat didn't change. Let the regular indexer replace
+            // old message roles and remove superseded seqs after this commit.
+            tx.execute(
+                "DELETE FROM fts_state WHERE engine='codex' AND session_id=?1",
+                [&row.session_id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
     }
     if advance_signature {
         tx.execute(
@@ -867,7 +909,7 @@ fn scan_inner(
             reused: candidates.len(),
         });
     };
-    let (stat_keys, stale_paths) = prefetch_stat_keys(db, tier1.title_version.as_deref())?;
+    let (stat_keys, stale_paths) = prefetch_stat_keys(db, &tier1)?;
 
     // Phase A (lock-free): parse changed files, collect rows to upsert.
     let total = candidates.len();
@@ -2374,6 +2416,51 @@ pub(super) mod tests {
             + "\n";
         std::fs::write(&path, text).map_err(|e| e.to_string())?;
         Ok(path)
+    }
+
+    #[test]
+    fn codex_import_upgrade_refreshes_stale_summary_and_search_once() -> Result<(), String> {
+        let home = scratch_dir("codex-import-upgrade");
+        let codex = home.join(".codex");
+        let (_guard, _env, workspace, db) = codex_gc_fixture(&home, &codex)?;
+        let file = write_codex_rollout(&codex, &workspace, "imported")?;
+        let native = write_codex_rollout(&codex, &workspace, "native")?;
+        let prompt = r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"build"}]}}"#;
+        let mut text = std::fs::read_to_string(&file).unwrap();
+        text.push_str("{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"external-import-turn-1\"}}\n");
+        text.push_str(prompt);
+        text.push_str(r#"
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"[external_agent_tool_call: Bash]\ncommand: make\n[/external_agent_tool_call]"}]}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"[external_agent_tool_result]\nlog\n[/external_agent_tool_result]"}]}}
+"#);
+        std::fs::write(&file, text).unwrap();
+        std::fs::write(&native, format!("{}{prompt}\n{prompt}\n", std::fs::read_to_string(&native).unwrap())).unwrap();
+        assert_eq!(scan_with(&db, || {})?.reparsed, 2);
+        assert_eq!(crate::history::search::index_pending(&db)?, 2);
+        // v13 had an up-to-date stat stamp but indexed both envelopes as prose.
+        db.0.lock().execute_batch(
+            "UPDATE meta SET value='13' WHERE key='title_version';
+             UPDATE sessions SET message_count=3, preview='[external_agent_tool_result] log',
+                 custom_title='keep' WHERE session_id='imported';
+             UPDATE session_messages SET role='assistant', text='[external_agent_tool_call: Bash]'
+                 WHERE session_id='imported' AND seq=2;
+             INSERT INTO session_messages(engine, session_id, seq, role, text)
+                 VALUES('codex','imported',3,'assistant','[external_agent_tool_result] log');"
+        ).unwrap();
+        assert_eq!(scan_with(&db, || {})?.reparsed, 1);
+        assert_eq!(crate::history::search::index_pending(&db)?, 1);
+        let (count, preview, custom, indexed): (i64, String, String, bool) = db.0.lock().query_row(
+            "SELECT message_count, preview, custom_title,
+                (SELECT count(*)=2 AND sum(role='tool' AND text='Bash')=1 FROM session_messages WHERE session_id='imported')
+             FROM sessions WHERE session_id='imported'", [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        ).unwrap();
+        assert_eq!((count, preview, custom, indexed), (2, "".into(), "keep".into(), true));
+        assert_eq!(scan_with(&db, || {})?.reparsed, 0);
+        assert_eq!(crate::history::search::index_pending(&db)?, 0);
+        drop(db);
+        std::fs::remove_dir_all(home).ok();
+        Ok(())
     }
 
     #[test]
