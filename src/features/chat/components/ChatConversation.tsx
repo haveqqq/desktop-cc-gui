@@ -523,7 +523,7 @@ export const ChatConversation = memo(function ChatConversation({
     dismissImageError,
   } = useComposerImages(key);
 
-  const { displayModels, displayEfforts, displayProviders } = useTabModelDisplay({
+  const { displayModels, displayEfforts, displayProviders, contextModel } = useTabModelDisplay({
     active,
     activeEngine,
     sessionKey: key,
@@ -544,7 +544,6 @@ export const ChatConversation = memo(function ChatConversation({
     [pendingEngines],
   );
 
-  const displayModel = displayModels[activeEngine];
   // Conversation-reported window (Codex token_count, Claude's modelUsage)
   // wins; a fresh session starts from the last window this engine+model was
   // seen reporting; the model catalog is the fallback for engines that never
@@ -552,17 +551,17 @@ export const ChatConversation = memo(function ChatConversation({
   const contextMax = resolveContextMax({
     usage: sessionUsage,
     engine: activeEngine,
-    model: displayModel,
+    model: contextModel,
     catalogWindow: (catalogs[activeEngine]?.models ?? []).find(
-      (m) => m.id === displayModel,
+      (m) => m.id === contextModel,
     )?.contextWindow,
   });
   const observedWindow = parseUsage(sessionUsage)?.contextWindow;
   useEffect(() => {
     if (observedWindow) {
-      rememberContextWindow(activeEngine, displayModel, observedWindow);
+      rememberContextWindow(activeEngine, contextModel, observedWindow);
     }
-  }, [observedWindow, activeEngine, displayModel]);
+  }, [observedWindow, activeEngine, contextModel]);
 
   const engineInfo = engines.find((e) => e.id === activeEngine);
   const supportsImages = engineInfo?.supportsImages ?? false;

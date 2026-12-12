@@ -169,6 +169,18 @@ describe("launch model comes from the request side, never from what the engine r
     );
   });
 
+  it("continues an imported history-only chat with the picker default", async () => {
+    useChatStore.setState({ models: { claude: "sonnet" }, sessions: [meta()] });
+    vi.mocked(ipc.loadSessionPage).mockResolvedValueOnce({
+      messages: [row("opus")], nextBefore: null, subagentHistory: [],
+    });
+    await useChatStore.getState().selectSession("claude", SID, WS);
+    await useChatStore.getState().send("继续", []);
+    expect(ipc.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ model: "sonnet" }));
+    expect(ipc.rememberSessionModel).toHaveBeenCalledWith("claude", SID, "sonnet");
+    expect(useChatStore.getState().bySession[KEY].messages[0].model).toBe("opus");
+  });
+
   it("sends and remembers the request-side id after the engine renamed the model", async () => {
     const tab = { engine: "claude", sessionId: SID, workspacePath: WS };
     useChatStore.setState({

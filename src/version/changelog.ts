@@ -29,6 +29,44 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "1.2.9",
+    date: "2026-12-12",
+    content: {
+      zh: `✨ 新功能
+- **侧栏「进行中」** 汇总各工作区正在运行、等待回答、等待授权和等待确认计划的会话。点击即可跳回处理，关闭页签后仍能找到待办。
+- **轮次目录** 可以折叠，长对话里可直接跳到某一轮。侧栏也支持收起已经展开的历史会话。
+- **支持 OpenCode 2.x**，可在对话中填写表单、继续已有会话和切换计划模式，同时保留 1.x 支持。
+
+⚡ 对话体验
+- 流式显示时复用已经渲染的 Markdown 和代码高亮，长代码块分批处理。隐藏的时间线暂停绘制，关闭的会话按缓存预算释放历史。
+- 改善分屏同步、向上加载历史时的阅读位置和长回复中的文本选择。长标题会为工作区操作按钮留出空间。
+
+🐛 修复
+- **历史与实时消息**。加载历史时收到的回复、工具结果和问题卡会保留。旧计划记录不会再撤下新版的确认入口，跨会话切换时也不会串用回答或图片附件。
+- **模型选择**。输入框显示下一次请求使用的模型。只有 CLI 历史的会话使用引擎默认值，网关改写的响应模型名不会被带入下一次请求。
+- **OpenCode** 修复流式分块导致的中文和表情乱码，回合结束后释放事件连接。权限答复失败时结束本地等待并提示检查会话状态。
+- **Qoder** 改善模型与推理强度设置，避免检测模型时触发 MCP 登录，登录未完成时给出提示。
+- **Codex 与 Claude**。重新打开导入的 Codex 会话时，工具日志和后台通知不再混入正文。Claude 的上下文压缩摘要按系统记录显示。
+- 修复 Windows 跟随系统主题、插件停用时的异步加载，以及在已归档仓库下创建 worktree 后仓库仍隐藏的问题。`,
+      en: `✨ Features
+- **Active sessions in the sidebar** brings together running sessions, questions, permission requests and plans awaiting review across workspaces. Jump back to a pending task even after closing its tab.
+- **Collapsible turn outline** lets you jump to a turn in a long conversation. You can also collapse previously expanded session lists in the sidebar.
+- **OpenCode 2.x support** includes forms, session resumption and switching plan mode. OpenCode 1.x remains supported.
+
+⚡ Chat experience
+- Streaming replies reuse rendered Markdown and highlighted code. Long code blocks render in batches. Hidden timelines pause drawing, and closed tabs release history under a cache budget.
+- Improved split-pane synchronization, reading position when loading earlier messages and text selection in long replies. Long titles leave room for workspace actions.
+
+🐛 Fixes
+- **History and live messages**. Loading history preserves incoming replies, tool results and question cards. Older plans no longer hide the latest approval controls. Answers and image attachments stay with their conversation.
+- **Model selection**. The composer shows the next request's model. Chats with only CLI history use the engine default. A gateway's renamed response model no longer becomes the next request selector.
+- **OpenCode** preserves Chinese characters and emoji across stream chunks and releases event connections after each turn. A failed permission reply ends the local wait and prompts you to check session status.
+- **Qoder** now handles model and reasoning settings more reliably, avoids MCP login prompts during model discovery and reports incomplete sign-ins.
+- **Codex and Claude**. Reopening imported Codex sessions keeps tool logs and background notifications out of reply text. Claude compaction summaries appear as system records.
+- Fixed Windows system theme tracking, plugin loading during deactivation and workspace visibility after creating a worktree in an archived repository.`,
+    },
+  },
+  {
     version: "1.2.8",
     date: "2026-12-05",
     content: {

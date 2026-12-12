@@ -1127,6 +1127,88 @@ describe("refreshSessions and the not-yet-scanned session", () => {
     customTitle: null,
   });
 
+  it.each([false, true])("joins a live reply and question to the first page once (overlap=%s)", async (overlap) => {
+    const sessionId = "observed-history";
+    const key = "codex/" + sessionId;
+    const event = { engine: "codex", sessionId, runId: "observed-history-run" };
+    const page = Promise.withResolvers<SessionPage>();
+    vi.mocked(ipc.loadSessionPage).mockReturnValueOnce(page.promise);
+    const loading = useChatStore.getState().selectSession("codex", sessionId, WS);
+    handleEngineEvents([
+      { ...event, seq: 1, kind: "delta", data: "中文🙂" },
+      { ...event, seq: 2, kind: "question", data: {
+        requestId: "ask-1", input: { questions: [{ question: "Which?", options: [{ label: "A" }] }] },
+      } },
+    ], engineDeps());
+    const rows = () => useChatStore.getState().bySession[key].messages;
+    expect(rows().map(m => m.text)).toEqual(["中文🙂", "Which?"]);
+    const controlId = rows()[1].seq;
+    const history = [{ seq: 10, role: "user", text: "past", ts: null }];
+    if (overlap) history.push({ seq: 11, role: "assistant", text: "中文🙂", ts: null });
+    page.resolve({ messages: history, nextBefore: 10, subagentHistory: [] });
+    await loading;
+    expect(rows().map(m => m.text)).toEqual(["past", "中文🙂", "Which?"]);
+    expect(rows().map(m => m.seq)).toEqual([10, 11, 12]);
+    await useChatStore.getState().respondToQuestion(key, controlId, { "Which?": "A" });
+    expect(ipc.answerQuestion).toHaveBeenCalledWith(event.runId, "ask-1", { "Which?": "A" });
+    expect(rows()[2].question?.status).toBe("answered");
+    runRouting.delete(event.runId);
+  });
+
+  it("drains the pending prefix once and keeps the next delta on the same live row", async () => {
+    const event = { engine: "codex", sessionId: "pending-prefix", runId: "prefix-run" };
+    const page = Promise.withResolvers<SessionPage>();
+    vi.mocked(ipc.loadSessionPage).mockReturnValueOnce(page.promise);
+    const loading = useChatStore.getState().selectSession(event.engine, event.sessionId, WS);
+    handleEngineEvents([{ ...event, seq: 1, kind: "delta", data: "中文🙂" }], engineDeps());
+    page.resolve({ messages: [
+      { seq: 7, role: "assistant", text: "中文🙂", ts: null },
+      { seq: 8, role: "user", text: "again", ts: null },
+      { seq: 9, role: "assistant", text: "中文🙂", ts: null },
+    ], nextBefore: 7, subagentHistory: [] });
+    await loading;
+    handleEngineEvents([
+      { ...event, seq: 2, kind: "delta", data: " and more" },
+      { ...event, seq: 3, kind: "done", data: { usage: null } },
+    ], engineDeps());
+    const session = useChatStore.getState().bySession["codex/pending-prefix"];
+    expect(session.messages.map(m => m.text)).toEqual(["中文🙂", "again", "中文🙂 and more"]);
+    expect(session.messages.at(-1)).toMatchObject({ seq: 9, live: false });
+    expect(session.nextBefore).toBe(7);
+  });
+
+  it("a late page preserves the partial reply and terminal error", async () => {
+    const event = { engine: "codex", sessionId: "partial-error", runId: "partial-error-run" };
+    const page = Promise.withResolvers<SessionPage>();
+    vi.mocked(ipc.loadSessionPage).mockReturnValueOnce(page.promise);
+    const loading = useChatStore.getState().selectSession(event.engine, event.sessionId, WS);
+    handleEngineEvents([
+      { ...event, seq: 1, kind: "delta", data: "partial" },
+      { ...event, seq: 2, kind: "error", data: "session failed" },
+    ], engineDeps());
+    page.resolve({ messages: [{ seq: 1, role: "user", text: "past", ts: null }], nextBefore: null, subagentHistory: [] });
+    await loading;
+    const session = useChatStore.getState().bySession["codex/partial-error"];
+    expect(session.messages.map(m => m.text)).toEqual(["past", "partial"]);
+    expect(session).toMatchObject({ streaming: false, loading: false, error: "session failed" });
+  });
+
+  it("keeps the live tool and subsequent patches when the initial snapshot arrives", async () => {
+    const event = { engine: "codex", sessionId: "observed-tool", runId: "tool-history-run" };
+    const page = Promise.withResolvers<SessionPage>();
+    vi.mocked(ipc.loadSessionPage).mockReturnValueOnce(page.promise);
+    const loading = useChatStore.getState().selectSession(event.engine, event.sessionId, WS);
+    const tool = { role: "tool", text: "Read", toolCallId: "call-1" };
+    handleEngineEvents([{ ...event, seq: 1, kind: "message", data: tool }], engineDeps());
+    page.resolve({ messages: [{ seq: 5, role: "user", text: "past", ts: null }], nextBefore: null, subagentHistory: [] });
+    await loading;
+    handleEngineEvents([{ ...event, seq: 2, kind: "message", data: { ...tool, patch: true, result: "ok" } }], engineDeps());
+    const rows = useChatStore.getState().bySession["codex/observed-tool"].messages;
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({ seq: 6, ...tool, result: "ok" });
+    runRouting.delete(event.runId);
+  });
+
   it("keeps a live answer control bound to its request while history is loading", async () => {
     const key = "claude/history-race";
     const page = Promise.withResolvers<SessionPage>();

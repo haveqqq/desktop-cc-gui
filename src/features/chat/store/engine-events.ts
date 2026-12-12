@@ -1420,6 +1420,10 @@ function onError(
 }
 
 function localizedEngineError(message: string): string {
+  const permissionFailure = "CCGUI_OPENCODE_PERMISSION_REPLY_FAILED: ";
+  if (message.startsWith(permissionFailure)) {
+    return i18n.t("chat.opencodePermissionReplyFailed", { detail: message.slice(permissionFailure.length) });
+  }
   if (message === "CCGUI_QODER_MCP_LOGIN_INCOMPLETE") {
     return i18n.t("chat.qoderMcpLoginIncomplete");
   }

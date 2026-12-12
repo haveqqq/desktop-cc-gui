@@ -188,6 +188,19 @@ describe("engine-events notifications", () => {
     expect(notifications.notifyInterrupted).not.toHaveBeenCalled();
   });
 
+  it("settles and localizes a failed OpenCode permission reply, preserving the cause", () => {
+    const { state, deps } = createDeps();
+    const detail = "HTTP 500";
+    handleEngineEvents([{
+      runId: "r-1", sessionId: "s-1", engine: "opencode", seq: 2, kind: "error",
+      data: "CCGUI_OPENCODE_PERMISSION_REPLY_FAILED: " + detail,
+    }], deps);
+    const message = i18n.t("chat.opencodePermissionReplyFailed", { detail });
+    expect(message).toContain(detail);
+    expect(state.bySession[KEY]).toMatchObject({ streaming: false, error: message });
+    expect(notifications.notifyTurnError).toHaveBeenCalledWith(KEY, message);
+  });
+
   it("localizes Qoder login and unsafe model errors before displaying them", () => {
     const { state, deps } = createDeps(false);
     const loginMessage = i18n.t("chat.qoderMcpLoginIncomplete");

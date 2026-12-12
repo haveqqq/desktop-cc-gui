@@ -124,9 +124,8 @@ export const EMPTY_SESSION: SessionState = {
  *  3. the model this session's history was written with,
  *  4. the engine default (new chats, sessions with no history yet).
  *
- * Per session on purpose: two omp sessions may run different models, so the
- * picker and send must read the session's choice. Event-stamped rows instead
- * prefer activeModel: the concrete model this turn ran, not its selector.
+ * Used for event-stamped rows and the SDK's session report. The composer
+ * and launch paths share resolveLaunchModel so a served id stays display-only.
  */
 export function resolveSessionModel(
   tab: { engine: string; model?: string } | null | undefined,
@@ -422,7 +421,7 @@ export interface ToolMessageInput {
   toolCallId?: string | null;
 }
 
-function sameToolValue(left: unknown, right: unknown): boolean {
+export function sameToolValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
   const pending: Array<[unknown, unknown]> = [[left, right]];
   const seen = new WeakMap<object, object>();

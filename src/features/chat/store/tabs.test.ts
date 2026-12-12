@@ -234,11 +234,13 @@ describe("OMP ACP daemon prewarm and close lifecycle", () => {
     const prewarm = vi.spyOn(ipc, "prewarmOmpSession").mockResolvedValue(undefined);
     const closeOmp = vi.spyOn(ipc, "closeOmpSession").mockResolvedValue(undefined);
     const tabs = [makeTab("s1"), makeTab("s2")];
-    const { actions } = setup(tabs, {});
+    const { actions } = setup(tabs, {
+      "omp/s2": { ...EMPTY_SESSION, requestedModel: "relay/model", activeModel: "renamed-code" },
+    });
 
     actions.focusTab("omp", "s2", "/ws");
     expect(prewarm).toHaveBeenCalledWith(
-      expect.objectContaining({ workspacePath: "/ws", sessionId: "s2" }),
+      expect.objectContaining({ workspacePath: "/ws", sessionId: "s2", model: "relay/model" }),
     );
 
     prewarm.mockClear();
