@@ -1,4 +1,5 @@
 import { pendingInteractions } from "./pending-interactions";
+import { sessionTitle } from "@/lib/session-title";
 import { parseDraftSessionKey, sessionKey, type ActiveSession } from "./store/persistence";
 import type { ChatStore } from "./store/types";
 
@@ -37,6 +38,7 @@ export function selectActiveMonitorStatuses({
 export function deriveActiveMonitorItems(
   { sessions, openTabs, pendingPlanReviewsByKey, retryingByKey }: Pick<ChatStore, "sessions" | "openTabs" | "pendingPlanReviewsByKey" | "retryingByKey">,
   statuses: StatusByKey,
+  untitled = "",
 ): ActiveMonitorItem[] {
   if (Object.keys(statuses).length === 0) return [];
   const items = new Map<string, ActiveMonitorItem>();
@@ -60,7 +62,7 @@ export function deriveActiveMonitorItems(
     add(
       sessionKey(session.engine, session.sessionId, session.workspacePath),
       session,
-      session.customTitle || session.title,
+      sessionTitle(session, untitled),
     );
   }
   // A first turn may still be running when its draft tab is closed.

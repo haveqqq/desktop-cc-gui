@@ -80,6 +80,7 @@ export const zh = {
     ompSpeedSaveError: "保存失败，速度设置未更改，请重试。",
 
     newChat: "新对话",
+    untitledSession: "未命名会话",
     workspaceDefaultEngine: "默认会话引擎",
     workspaceFollowEngine: "跟随当前选择",
     workspaceEngineUnavailable: "{{engine}} 当前不可用，请为这次会话选择其他引擎。",
