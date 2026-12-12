@@ -210,6 +210,7 @@ export const ko: Messages = {
     refreshSessionRendering: "렌더링 새로고침",
     sessionRefreshing: "세션 렌더링 새로고침 중…",
     sessionEditRunning: "실행 중인 세션을 중지한 뒤 세션 파일을 편집하세요.",
+    sessionEditCompressed: "이 세션은 zstd 압축 형식(.jsonl.zst)으로 저장되어 아직 세션 파일을 편집할 수 없습니다",
     sessionRefreshRunning: "실행 중인 세션을 중지한 뒤 렌더링을 새로고침하세요.",
     sessionRefreshFailed: "세션 렌더링 새로고침 실패: {{error}}",
     sessionRevealRemote: "원격 세션 파일은 이 컴퓨터에 없어 폴더를 열 수 없습니다. \"파일 경로 복사\"로 해당 환경에서 확인하세요.",

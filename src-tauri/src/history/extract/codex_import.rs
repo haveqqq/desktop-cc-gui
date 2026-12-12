@@ -238,6 +238,7 @@ mod tests {
             &extractor_for("codex", ImageMode::Collect),
             &frames,
         )
+        .unwrap()
         .messages;
         assert_eq!(
             rows.iter()
@@ -303,6 +304,7 @@ mod tests {
             &extractor_for("codex", ImageMode::Collect),
             &HashSet::new(),
         )
+        .unwrap()
         .messages;
         assert_eq!(rows.len(), 8);
         assert_eq!(rows[0].text, format!("例子\n{IMPORT_CALL}"));
@@ -326,6 +328,7 @@ mod tests {
                 &extractor_for("codex", ImageMode::Collect),
                 &HashSet::new(),
             )
+            .unwrap()
             .messages;
             assert_eq!(rows.len(), 2 * count);
             assert!(rows[..count].iter().all(|m| m.result.is_none()));
@@ -355,6 +358,7 @@ mod tests {
             &extractor_for("codex", ImageMode::Collect),
             &HashSet::new(),
         )
+        .unwrap()
         .messages;
         assert_eq!(rows.len(), 4);
         assert!(rows.iter().all(|m| m.role == "tool"));

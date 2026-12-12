@@ -16,6 +16,7 @@ import { recentPointerAnchor } from "@/lib/pointer-anchor";
 import { sessionTitle } from "@/lib/session-title";
 import { parseDraftSessionKey, sessionKey, useChatStore, sortedWorkspaceGroups } from "./store";
 import { claudeResumeCommand } from "./claude-resume-command";
+import { compressedRollout } from "./fork";
 import { dismissCenterSurfaces } from "./center-surfaces";
 import { focusComposerWhenVisible } from "./focus-composer";
 import { sessionFromThreadId } from "./split/store";
@@ -334,6 +335,12 @@ export function useChatSidebar({
           });
         } else if (action === "edit") {
           if (session.engine === "agy") return;
+          // 压缩转录本（.jsonl.zst）不是文本：原生编辑器按 UTF-8 读会得到乱码，存回去
+          // 会把 zstd 帧改写成明文。菜单已置灰，这里再拦一道（插件/快捷键也能派发）。
+          if (compressedRollout(session.filePath)) {
+            useChatStore.setState({ actionError: t("chat.sessionEditCompressed") });
+            return;
+          }
           const key = sessionKey(session.engine, session.sessionId, session.workspacePath);
           const state = useChatStore.getState();
           if (state.streamingByKey[key] || state.bySession[key]?.streaming) {

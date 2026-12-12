@@ -216,6 +216,7 @@ export const zh = {
     refreshSessionRendering: "刷新渲染",
     sessionRefreshing: "正在刷新会话渲染…",
     sessionEditRunning: "请先停止正在运行的会话，再编辑会话文件。",
+    sessionEditCompressed: "这条会话以 zstd 压缩格式保存（.jsonl.zst），暂不支持编辑会话文件",
     sessionRefreshRunning: "请先停止正在运行的会话，再刷新渲染。",
     sessionRefreshFailed: "刷新会话渲染失败：{{error}}",
     sessionRevealRemote: "远端会话文件不在本机，无法打开所在目录；可用「复制文件路径」到所属环境中查看。",

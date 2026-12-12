@@ -220,6 +220,8 @@ export const en: Messages = {
     refreshSessionRendering: "Refresh rendering",
     sessionRefreshing: "Refreshing conversation rendering…",
     sessionEditRunning: "Stop the running session before editing its file.",
+    sessionEditCompressed:
+      "This session is stored compressed (.jsonl.zst), so its file cannot be edited yet",
     sessionRefreshRunning: "Stop the running session before refreshing its rendering.",
     sessionRefreshFailed: "Failed to refresh conversation rendering: {{error}}",
     sessionRevealRemote: "This session file is remote, so its folder cannot be opened here. Use \"Copy file path\" to find it in its own environment.",
