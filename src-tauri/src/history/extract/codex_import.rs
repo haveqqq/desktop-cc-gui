@@ -261,7 +261,7 @@ mod tests {
         assert_eq!(rows[4].result.as_ref().unwrap()["is_error"], true);
         assert_eq!(rows[4].result.as_ref().unwrap()["stderr"], "exit 1");
         assert_eq!(
-            user_row_lines("codex", input.as_bytes(), &frames),
+            user_row_lines("codex", input.as_bytes(), &frames).unwrap(),
             [1, 14, usize::MAX]
         );
         let mut acc = ScanAcc::default();
@@ -270,7 +270,8 @@ mod tests {
             &extractor_for("codex", ImageMode::SkipDataUrls),
             &frames,
             |_, row| acc.accept(row),
-        );
+        )
+        .unwrap();
         let summary = acc.finish();
         assert_eq!(summary.message_count, rows.len() as i64);
         assert_eq!(summary.title, "请构建");
